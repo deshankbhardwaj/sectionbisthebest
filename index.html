@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Section B">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://docs.google.com; connect-src https://docs.google.com; style-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://docs.google.com; connect-src 'self' https://docs.google.com https://api.open-meteo.com; style-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -22,9 +22,11 @@
 </head>
 <body data-view="day">
 <div class="sky" aria-hidden="true"><div class="stars"></div></div>
+<div class="outside" aria-hidden="true"><i class="puff"></i><i class="puff"></i><i class="puff"></i><i class="mist"></i><i class="mist"></i><i class="heat"></i><canvas class="air"></canvas><canvas class="pane"></canvas><i class="bolt"></i></div>
 
 <header class="bar">
   <h1>Section B</h1>
+  <span class="temp" id="temp"></span>
   <a class="sheet" id="sheetLink" target="_blank" rel="noopener">Open the Google Sheet</a>
 </header>
 <p class="preview" id="preview" hidden></p>
@@ -42,15 +44,22 @@
           <circle class="halo" r="40"/>
           <circle class="disc" r="9.5"/>
           <path class="crescent" d="M4 -11A11.5 11.5 0 1 0 11 5A9.5 9.5 0 0 1 4 -11Z"/>
+          <path class="cloud" d="M-25 17a11 11 0 0 1 1 -22a15 15 0 0 1 28 -5a12 12 0 0 1 19 12a8 8 0 0 1 -1 15z"/>
         </g>
       </svg>
-      <p class="clock"><span id="hm"></span><span class="side"><span id="half"></span><span id="ss"></span></span></p>
+      <div class="stage" id="back" aria-hidden="true"></div>
+      <p class="clock" id="face"><span id="hm"></span><span class="side"><span id="half"></span><span id="ss"></span></span></p>
+      <div class="stage" id="front" aria-hidden="true"></div>
       <div class="ends"><span id="endA"></span><span id="signDate"></span><span id="endB"></span></div>
     </div>
     <p class="big" id="big">One moment</p>
     <p class="count" id="count"></p>
     <p class="detail" id="detail"></p>
     <p class="next" id="next"></p>
+    <div class="shelf" id="shelf" hidden>
+      <div class="stickers" id="stickers"></div>
+      <p id="said" role="status"></p>
+    </div>
   </section>
 
   <main id="main">
@@ -87,7 +96,7 @@
 <footer>
   <p id="fresh"></p>
   <p id="synced"></p>
-  <p>All times are India time.</p>
+  <p>All times are India time.<span id="credit" hidden> Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</span></p>
 </footer>
 
 <nav class="views" aria-label="View">
@@ -97,5 +106,7 @@
 </nav>
 <noscript>This page needs JavaScript. You can open the Google Sheet instead.</noscript>
 <script src="app.js"></script>
+<script src="weather.js"></script>
+<script src="stage.js"></script>
 </body>
 </html>

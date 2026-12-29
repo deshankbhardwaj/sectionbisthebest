@@ -1,0 +1,18 @@
+.DS_Store
+
+# Original photos never go in this repository
+whatsapp photos and stickers/
+
+# Nor does any other picture or video, wherever it ends up
+*.jpg
+*.jpeg
+*.heic
+*.heif
+*.gif
+*.mp4
+*.mov
+*.zip
+*.png
+*.webp
+!/icons/*.png
+!/stickers/*.webp

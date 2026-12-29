@@ -1,0 +1,19 @@
+{
+  "stickers": [
+    {"file": "chai.webp", "alt": "A glass of chai, half asleep", "lines": ["Chai first. Strategy later.", "I am the real core course.", "One sip and we discuss frameworks."]},
+    {"file": "ghost.webp", "alt": "A ghost with its hand up for attendance", "lines": ["Present, sir.", "Present for my friend also.", "My attendance is 100%. My presence is debatable."]},
+    {"file": "laptop.webp", "alt": "A laptop on two percent battery", "lines": ["2% and still optimistic.", "Charger? Anyone? Hello?", "Saving battery by opening 47 tabs."]},
+    {"file": "clock.webp", "alt": "A cross alarm clock", "lines": ["8:30 is a time. Apparently.", "Snoozed four times. Personal best.", "I warned you. Twice."]},
+    {"file": "samosa.webp", "alt": "A very pleased samosa", "lines": ["The canteen's only blue chip.", "Recession-proof since forever.", "Golden. Crisp. Unlike your PPT."]},
+    {"file": "skull.webp", "alt": "A skull wearing headphones, still on the group call", "lines": ["Still waiting for your slide.", "Group call started in September.", "You're on mute. So am I. Forever."]},
+    {"file": "pigeon.webp", "alt": "A pigeon in a graduation cap", "lines": ["Better attendance than you.", "I also come only for the food.", "L-6 regular. Window seat."]},
+    {"file": "brain.webp", "alt": "A brain that is melting a little", "lines": ["Buffering since Week 1.", "This page intentionally left blank.", "Have you tried turning me off and on?"]},
+    {"file": "pillow.webp", "alt": "A sleeping pillow", "lines": ["My favourite networking event.", "Horizontal integration.", "Sleep is a long-term asset."]},
+    {"file": "pie.webp", "alt": "A pie chart that knows it is lying", "lines": ["73% of me is made up.", "Source: trust me.", "Put me on slide 4. Nobody will ask."]},
+    {"file": "sun.webp", "alt": "The sun in sunglasses", "lines": ["Too bright for this case study.", "Synergy.", "I also rise only because I have to."]},
+    {"file": "calculator.webp", "alt": "A calculator that has given up", "lines": ["NPV of sleep: positive.", "Error: too many assumptions.", "CAPM? More like nap-M."]},
+    {"file": "cat.webp", "alt": "A cat in a suit", "lines": ["As per my last meow.", "Let's take this offline. And nap.", "I'll circle back. Three times. Then lie down."]},
+    {"file": "plant.webp", "alt": "A drooping pot plant", "lines": ["Growth mindset. Growth pending.", "Water me and yourself.", "Low maintenance. High drama."]},
+    {"file": "pencil.webp", "alt": "A worried pencil", "lines": ["Will this be in the exam?", "I peaked in school.", "Underlining is also studying."]}
+  ]
+}

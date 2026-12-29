@@ -6,6 +6,8 @@ const SHEET_URL = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID;
 const SESSIONS_TAB = 100;            // gid of "All sessions"
 const COURSES_TAB = 101;             // gid of "Courses and dates"
 const REFRESH_MS = 30000;
+const DRAWINGS = 'stickers/';          // '' turns the drawn stickers off
+const PEOPLE = '/sectionb-stickers/';  // cut-outs of people live in their own repository; '' turns them off
 const USUAL_ROOM = 'L-6';
 const SLOTS = [[510, 600], [615, 705], [720, 810], [855, 945], [960, 1050]];
 const PX_PER_MIN = 1.2;
@@ -48,7 +50,7 @@ function lengthText(sec) {
 }
 
 /* State */
-let sessions = null, lastSynced = '', fetchedAt = 0, stale = false, problem = '';
+let sessions = null, edition = '', lastSynced = '', fetchedAt = 0, stale = false, problem = '';
 let pickedDay = null, pickedWeek = null, drawn = '';
 
 /* Page helpers. Sheet text only ever goes in through textContent. */
@@ -154,7 +156,7 @@ async function load() {
     } catch (e2) { /* nothing saved */ }
   }
   loading = false;
-  drawn = '';
+  edition = JSON.stringify(sessions);
   tick();
 }
 
@@ -177,7 +179,8 @@ function drawSky(min) {
   if (Math.abs(min - skyAt) < .5) return;
   skyAt = min;
   const i = Math.max(0, SKY.findIndex(k => k[0] > min) - 1), a = SKY[i], b = SKY[i + 1], f = (min - a[0]) / (b[0] - a[0]);
-  const mix = n => 'rgb(' + rgb(a[n]).map((v, k) => Math.round(v + (rgb(b[n])[k] - v) * f)).join(' ') + ')';
+  const tint = typeof weatherColour === 'function' ? weatherColour : c => c;   // weather.js, when it has something to say
+  const mix = n => 'rgb(' + tint(rgb(a[n]).map((v, k) => v + (rgb(b[n])[k] - v) * f)).map(Math.round).join(' ') + ')';
   const root = document.documentElement.style;
   root.setProperty('--sky1', mix(1)); root.setProperty('--sky2', mix(2)); root.setProperty('--sky3', mix(3));
   root.setProperty('--stars', (a[4] + (b[4] - a[4]) * f).toFixed(2));
@@ -222,6 +225,92 @@ function moveSun(min) {
   $('sun').setAttribute('class', day ? 'sun' : 'moon');
 }
 
+/* Stickers that change at midnight. The date picks them, so everyone sees the same ones. */
+function seeded(str) {                 // the same text always gives the same run of random numbers
+  let h = 2166136261;
+  for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => { h = h + 0x6d2b79f5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function shuffled(list, seed) {
+  const a = [...list], r = seeded(seed);
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+let fun = null, shelfDay = '';
+function dealt(list, key, n) {         // deals the whole pack before any sticker comes back
+  const day = Math.round(keyMs(key) / DAY), turns = Math.max(1, Math.floor(list.length / n)), turn = day % turns;
+  return shuffled(list, 'pack' + n + ':' + Math.floor(day / turns)).slice(turn * n, turn * n + n);
+}
+function picture(item) {
+  const i = el('img'); i.src = item.from + item.file; i.alt = item.alt || ''; i.decoding = 'sync'; i.draggable = false;
+  i.addEventListener('error', () => (i.closest('.actor') || i.closest('button') || i).remove());
+  return i;
+}
+async function loadFun() {
+  const read = async from => {
+    try {
+      const all = await (await fetch(from + 'list.json')).json();
+      return (all.stickers || []).filter(x => x && /^[\w-]+\.(webp|png|jpe?g|gif)$/i.test(x.file)).map(x => ({ ...x, from }));
+    } catch (e) { return []; }
+  };
+  const [drawings, people] = await Promise.all([DRAWINGS, PEOPLE].map(from => from ? read(from) : []));
+  if (drawings.length + people.length) { fun = { drawings, people }; drawn = ''; tick(); }
+}
+const dayStickers = key => dealt(fun.drawings, key, 3);
+function drawShelf(key) {
+  if (!fun || shelfDay === key) return;
+  shelfDay = key;
+  const row = $('stickers'), r = seeded('tilt' + key), today = dayStickers(key), soon = dayStickers(addDays(key, 1)).filter(s => !today.includes(s)), next = soon[0];
+  row.replaceChildren(); touched = new Set();
+  const add = (item, lines, cls, label) => {
+    const b = el('button', cls); b.type = 'button';
+    if (label) b.setAttribute('aria-label', label);
+    b.style.setProperty('--tilt', (r() * 26 - 13).toFixed(1) + 'deg'); b.style.setProperty('--drop', (r() * 14).toFixed(0) + 'px'); b.style.setProperty('--size', (76 + r() * 16).toFixed(0) + 'px');
+    let n = Math.floor(r() * lines.length);
+    b.addEventListener('click', () => {
+      const hour = Math.floor(minutesOf(now()) / 60);
+      say(hour < 4 && n % 2 ? 'It is ' + clockText(minutesOf(now())) + '. Sleep.' : lines[n % lines.length]); n++;
+      touchedAll(b);
+      if (!CALM.matches) b.firstChild.animate([{ rotate: '0deg' }, { rotate: '-14deg', scale: 1.12 }, { rotate: '11deg', scale: 1.12 }, { rotate: '-6deg' }, { rotate: '0deg' }], { duration: 520, easing: 'ease-out' });
+    });
+    b.append(picture(item)); row.append(b);
+  };
+  for (const s of today) add(s, s.lines && s.lines.length ? s.lines : ['Hello.'], 'sticker');
+  if (next) add(next, ['Not yet.', 'Shh.', 'You saw nothing.'], 'sticker secret', 'A shadow');
+  $('shelf').hidden = !today.length;
+}
+let hush = 0;
+function say(words) {
+  put('said', words); $('said').classList.add('on');
+  clearTimeout(hush); hush = setTimeout(() => $('said').classList.remove('on'), 4200);
+}
+function rain() {
+  if (!fun || !fun.drawings.length || CALM.matches) return;
+  const all = fun.drawings;
+  for (let n = 0; n < 22; n++) {
+    const i = picture(all[Math.floor(Math.random() * all.length)]), spin = Math.random() * 540 - 270;
+    i.className = 'drop'; i.alt = ''; i.style.left = Math.random() * 88 + '%'; document.body.append(i);
+    i.animate([{ transform: 'translateY(-130px) rotate(0deg)' }, { transform: 'translateY(' + (innerHeight + 130) + 'px) rotate(' + spin + 'deg)' }],
+      { duration: 1900 + Math.random() * 1700, delay: Math.random() * 1100, easing: 'cubic-bezier(.4,.1,.8,.7)', fill: 'both' }).onfinish = () => i.remove();
+  }
+}
+function taps(need, within, then) {    // runs `then` after enough quick taps
+  let at = [];
+  return () => { const t = Date.now(); at = [...at.filter(x => t - x < within), t]; if (at.length >= need) { at = []; then(); } };
+}
+const sunTap = taps(5, 3000, rain), nameTap = taps(7, 4000, () => { say('Best section. Citation needed.'); rain(); });
+document.querySelector('.dial').addEventListener('click', e => {
+  const r = document.querySelector('#sun .halo').getBoundingClientRect();
+  if (Math.hypot(e.clientX - r.x - r.width / 2, e.clientY - r.y - r.height / 2) < 44) sunTap();
+});
+document.querySelector('h1').addEventListener('click', nameTap);
+let touched = new Set();
+function touchedAll(button) {          // tap all four and the shadow gives itself away, briefly
+  touched.add(button);
+  const row = $('stickers'), dark = row.querySelector('.secret');
+  if (!dark || touched.size < row.children.length) return;
+  touched = new Set(); dark.classList.add('seen'); setTimeout(() => dark.classList.remove('seen'), 1300);
+}
 /* What is happening now */
 const live = key => sessions.filter(s => s.date === key && !s.off);
 const joined = list => [...new Set(list.map(s => s.name))].join(' and ');
@@ -429,14 +518,16 @@ function tick() {
   put('hm', hm); put('ss', sec); put('half', half);
   drawNow(ms, key, min);
   if (!rising) { drawSky(min); moveSun(min); }
-  const state = [key, Math.floor(min), pickedDay, pickedWeek, fetchedAt, !!sessions].join('|');
+  const state = [key, Math.floor(min), pickedDay, pickedWeek, edition].join('|');
   if (state !== drawn) {
     drawArc(key, min);
+    drawShelf(key);
     if (sessions) { drawDay(key, min); drawWeek(key, min); drawSoon(key, min); }
     if (!rising) moveSun(min);
     drawn = state;
   }
   movePointer(min, hm + ':' + sec);
+  if (fun && hm === '11:11' && sec === '11') say('Make a wish.');
   const ago = Math.round((Date.now() - fetchedAt) / 1000);
   put('fresh', !sessions ? '' : stale
     ? problem + ' Showing the copy from ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(fetchedAt) + '.'
@@ -503,3 +594,4 @@ window.addEventListener('online', load);
 rise();
 tick();
 load();
+loadFun();
