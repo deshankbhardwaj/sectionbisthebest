@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Section B timetable</title>
+<meta name="description" content="Live Term III timetable for PGDM-HRM Section B, MDI Gurgaon.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#120f33">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Section B">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://docs.google.com; connect-src https://docs.google.com; style-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/bodoni-moda-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/bodoni-moda-latin-opsz-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="day">
+<div class="sky" aria-hidden="true"><div class="stars"></div></div>
+
+<header class="bar">
+  <h1>Section B</h1>
+  <a class="sheet" id="sheetLink" target="_blank" rel="noopener">Open the Google Sheet</a>
+</header>
+<p class="preview" id="preview" hidden></p>
+
+<div class="layout">
+  <section class="now" id="now" aria-label="Right now">
+    <div class="dial">
+      <svg viewBox="0 -14 360 194" aria-hidden="true">
+        <defs>
+          <radialGradient id="glow"><stop offset="0" stop-color="#ffe7b0" stop-opacity=".85"/><stop offset=".35" stop-color="#ffcf8a" stop-opacity=".32"/><stop offset="1" stop-color="#ffb870" stop-opacity="0"/></radialGradient>
+          <radialGradient id="pale"><stop offset="0" stop-color="#dfe4ff" stop-opacity=".5"/><stop offset="1" stop-color="#b9c2ff" stop-opacity="0"/></radialGradient>
+        </defs>
+        <g id="arcBase"></g>
+        <g id="sun" class="sun">
+          <circle class="halo" r="40"/>
+          <circle class="disc" r="9.5"/>
+          <path class="crescent" d="M4 -11A11.5 11.5 0 1 0 11 5A9.5 9.5 0 0 1 4 -11Z"/>
+        </g>
+      </svg>
+      <p class="clock"><span id="hm"></span><span class="side"><span id="half"></span><span id="ss"></span></span></p>
+      <div class="ends"><span id="endA"></span><span id="signDate"></span><span id="endB"></span></div>
+    </div>
+    <p class="big" id="big">One moment</p>
+    <p class="count" id="count"></p>
+    <p class="detail" id="detail"></p>
+    <p class="next" id="next"></p>
+  </section>
+
+  <main id="main">
+    <section class="day" aria-labelledby="dayTitle">
+      <div class="head">
+        <h2 id="dayTitle">Today</h2>
+        <button type="button" class="link" id="backToday" hidden>Back to today</button>
+      </div>
+      <div class="strip" id="strip"></div>
+      <div id="banners"></div>
+      <div class="ruler" id="ruler"></div>
+    </section>
+
+    <section class="week" aria-labelledby="weekTitle">
+      <div class="head">
+        <h2 id="weekTitle">This week</h2>
+        <div class="step">
+          <button type="button" id="prevWeek">Previous</button>
+          <button type="button" id="thisWeek">This week</button>
+          <button type="button" id="nextWeek">Next</button>
+        </div>
+      </div>
+      <p class="range" id="weekRange"></p>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section class="soon" aria-labelledby="soonTitle">
+      <div class="head"><h2 id="soonTitle">Coming up</h2></div>
+      <ul id="soon"></ul>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <p id="fresh"></p>
+  <p id="synced"></p>
+  <p>All times are India time.</p>
+</footer>
+
+<nav class="views" aria-label="View">
+  <button type="button" data-view="day" aria-pressed="true">Day</button>
+  <button type="button" data-view="week" aria-pressed="false">Week</button>
+  <button type="button" data-view="soon" aria-pressed="false">Coming up</button>
+</nav>
+<noscript>This page needs JavaScript. You can open the Google Sheet instead.</noscript>
+<script src="app.js"></script>
+</body>
+</html>
