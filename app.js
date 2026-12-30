@@ -62,6 +62,37 @@ function el(tag, cls, text) {
   return e;
 }
 function put(id, text) { const e = $(id); if (e.textContent !== text) e.textContent = text; }
+const pause = ms => new Promise(ok => setTimeout(ok, ms));
+const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (6 * t - 15) + 10);      // starts and ends at rest
+
+/* Digits roll over, and only the ones that changed. `hold` leaves the text alone when its shape is about to change. */
+const shapeOf = t => t.replace(/\d/g, '0');
+function roll(e, text, hold, ms) {
+  const had = e.dataset.text;
+  if (had === text) return;
+  if (had === undefined || shapeOf(had) !== shapeOf(text)) {
+    if (hold && had !== undefined) return;
+    const seen = el('span'); seen.setAttribute('aria-hidden', 'true');
+    for (const part of text.split(/(\s+)/)) {
+      if (!/\d/.test(part)) { seen.append(part); continue; }
+      const word = el('span', 'num'); for (const c of part) { const cell = el('span', 'char'); cell.append(el('span', '', c)); word.append(cell); } seen.append(word);
+    }
+    e.replaceChildren(el('span', 'sr', text), seen);
+  } else {
+    const chars = text.split(/\s+/).filter(p => /\d/.test(p)).join('');
+    e.firstChild.textContent = text;
+    e.querySelectorAll('.char').forEach((cell, i) => {
+      const old = cell.lastChild; if (old.textContent === chars[i]) return;
+      while (cell.firstChild !== old) cell.firstChild.remove();
+      const fresh = el('span', '', chars[i]); cell.append(fresh);
+      if (CALM.matches || document.hidden) { old.remove(); return; }
+      const how = { duration: ms || 460, easing: 'cubic-bezier(.3,.1,.2,1)' }; old.className = 'was';
+      fresh.animate([{ transform: 'translateY(.3em)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], how);
+      old.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(-.3em)', opacity: 0 }], { ...how, fill: 'forwards' }).onfinish = () => old.remove();
+    });
+  }
+  e.dataset.text = text;
+}
 
 /* Reading the sheet */
 function parseDate(c) {
@@ -128,6 +159,13 @@ async function query(gid, tq, headers) {
   return reply.table;
 }
 
+let heardBack; const firstData = new Promise(ok => { heardBack = ok; });
+function lastCopy() {
+  try {
+    const old = JSON.parse(localStorage.getItem('sectionB'));
+    if (old && old.sessions && old.sessions.length) { ({ sessions, lastSynced, fetchedAt } = old); edition = JSON.stringify(sessions); }
+  } catch (e) { /* nothing saved */ }
+}
 let loading = false;
 async function load() {
   if (loading) return;
@@ -150,14 +188,11 @@ async function load() {
   } catch (e) {
     stale = true;
     problem = navigator.onLine === false ? 'You are offline.' : 'The Google Sheet could not be reached.';
-    if (!sessions) try {
-      const old = JSON.parse(localStorage.getItem('sectionB'));
-      if (old) ({ sessions, lastSynced, fetchedAt } = old);
-    } catch (e2) { /* nothing saved */ }
+    if (!sessions) lastCopy();
   }
   loading = false;
   edition = JSON.stringify(sessions);
-  tick();
+  tick(); heardBack();
 }
 
 /* The sky: three colours (top, middle, bottom) and the stars, by minute of the day */
@@ -185,6 +220,14 @@ function drawSky(min) {
   root.setProperty('--sky1', mix(1)); root.setProperty('--sky2', mix(2)); root.setProperty('--sky3', mix(3));
   root.setProperty('--stars', (a[4] + (b[4] - a[4]) * f).toFixed(2));
   document.querySelector('meta[name=theme-color]').content = mix(1);
+}
+
+function fadeSky(change, ms) {          // the old sky lies on top of the new one and thins out
+  const sky = document.querySelector('.sky'), root = getComputedStyle(document.documentElement), old = sky.cloneNode(true);
+  if (CALM.matches) { change(); return; }
+  for (const v of ['--sky1', '--sky2', '--sky3', '--stars']) old.style.setProperty(v, root.getPropertyValue(v));
+  sky.after(old); change();
+  old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'forwards' }).onfinish = () => old.remove();
 }
 
 /* The arc: the sun crosses the teaching day, the moon crosses the night */
@@ -254,13 +297,15 @@ async function loadFun() {
     } catch (e) { return []; }
   };
   const [drawings, people] = await Promise.all([DRAWINGS, PEOPLE].map(from => from ? read(from) : []));
-  if (drawings.length + people.length) { fun = { drawings, people }; drawn = ''; tick(); }
+  if (!(drawings.length + people.length)) return;
+  await Promise.all(drawings.length ? dealt(drawings, dayKey(now()), 3).map(s => { const i = new Image(); i.src = s.from + s.file; return i.decode().catch(() => {}); }) : []);
+  fun = { drawings, people }; tick();
 }
 const dayStickers = key => dealt(fun.drawings, key, 3);
 function drawShelf(key) {
   if (!fun || shelfDay === key) return;
   shelfDay = key;
-  const row = $('stickers'), r = seeded('tilt' + key), today = dayStickers(key), soon = dayStickers(addDays(key, 1)).filter(s => !today.includes(s)), next = soon[0];
+  const row = $('stickers'), r = seeded('tilt' + key), today = dayStickers(key), soon = dayStickers(addDays(key, 1)).filter(s => !today.includes(s)), next = soon[0] || fun.drawings.find(s => !today.includes(s));      // always four
   row.replaceChildren(); touched = new Set();
   const add = (item, lines, cls, label) => {
     const b = el('button', cls); b.type = 'button';
@@ -270,8 +315,8 @@ function drawShelf(key) {
     b.addEventListener('click', () => {
       const hour = Math.floor(minutesOf(now()) / 60);
       say(hour < 4 && n % 2 ? 'It is ' + clockText(minutesOf(now())) + '. Sleep.' : lines[n % lines.length]); n++;
-      touchedAll(b);
-      if (!CALM.matches) b.firstChild.animate([{ rotate: '0deg' }, { rotate: '-14deg', scale: 1.12 }, { rotate: '11deg', scale: 1.12 }, { rotate: '-6deg' }, { rotate: '0deg' }], { duration: 520, easing: 'ease-out' });
+      touchedAll(b); tapped([...row.children].indexOf(b) + 1);
+      if (!CALM.matches) b.firstChild.animate(Array.from({ length: 55 }, (_, i) => { const t = i / 54, e = Math.sin(Math.PI * Math.min(1, t * 1.02)) * Math.exp(-2.2 * t); return { rotate: (-30 * e * Math.sin(t * 15)).toFixed(2) + 'deg', scale: (1 + .22 * e).toFixed(4) }; }), { duration: 900, composite: 'add' });      // quick taps add up instead of starting over
     });
     b.append(picture(item)); row.append(b);
   };
@@ -279,10 +324,21 @@ function drawShelf(key) {
   if (next) add(next, ['Not yet.', 'Shh.', 'You saw nothing.'], 'sticker secret', 'A shadow');
   $('shelf').hidden = !today.length;
 }
-let hush = 0;
-function say(words) {
-  put('said', words); $('said').classList.add('on');
-  clearTimeout(hush); hush = setTimeout(() => $('said').classList.remove('on'), 4200);
+/* Positions count from the left, 1 to 4 */
+const CODES = { 2142: () => summon(), 2112332442: () => pour() };
+let keyed = '', keyedAt = 0;
+function tapped(n) {
+  const t = Date.now(); if (t - keyedAt > 6000) keyed = '';      // a long pause starts over
+  keyedAt = t; keyed = (keyed + n).slice(-10);
+  if (keyed.endsWith('211233')) faces();                         // fetch the pictures while the rest is typed
+  for (const code in CODES) if (keyed.endsWith(code)) { keyed = ''; CODES[code](); return; }
+}
+let hush = 0, turn = 0;
+function say(words) {                  // one line fades out before the next fades in
+  const line = $('said'), show = () => { put('said', words); line.classList.add('on'); };
+  clearTimeout(hush); clearTimeout(turn);
+  if (line.classList.contains('on') && line.textContent !== words) { line.classList.remove('on'); turn = setTimeout(show, 280); } else show();
+  hush = setTimeout(() => line.classList.remove('on'), 4600);
 }
 function rain() {
   if (!fun || !fun.drawings.length || CALM.matches) return;
@@ -309,7 +365,7 @@ function touchedAll(button) {          // tap all four and the shadow gives itse
   touched.add(button);
   const row = $('stickers'), dark = row.querySelector('.secret');
   if (!dark || touched.size < row.children.length) return;
-  touched = new Set(); dark.classList.add('seen'); setTimeout(() => dark.classList.remove('seen'), 1300);
+  touched = new Set(); dark.classList.add('seen'); setTimeout(() => dark.classList.remove('seen'), 1900);
 }
 /* What is happening now */
 const live = key => sessions.filter(s => s.date === key && !s.off);
@@ -320,7 +376,7 @@ const dayOff = key => live(key).filter(s => !s.timed && !s.due);
 const who = s => [NAMES[s.title] || s.name, s.prof && 'with ' + s.prof, s.room && 'in ' + s.room].filter(Boolean).join(' ');
 const whenText = (s, key) => (s.date === key ? '' : s.date === addDays(key, 1) ? 'tomorrow ' : 'on ' + longDay(s.date) + ' ') + 'at ' + clockText(s.start);
 
-function drawNow(ms, key, min) {
+function nowText(ms, key, min) {
   let tint = 'none', big, count = '', detail = '', next = '';
   if (!sessions) {
     big = problem ? 'No timetable yet' : 'One moment';
@@ -355,11 +411,13 @@ function drawNow(ms, key, min) {
       }
     }
   }
-  $('now').dataset.tint = tint;
-  $('big').classList.toggle('long', big.length > 17);
+  return { tint, big, count, detail, next };
+}
+function drawNow(t, key) {
+  $('now').dataset.tint = t.tint;
+  $('big').classList.toggle('long', t.big.length > 17);
   put('signDate', fmt(key, { weekday: 'long' }) + ', ' + fmt(key, { day: 'numeric', month: 'long' }));
-  put('big', big); put('count', count); put('detail', detail); put('next', next);
-  document.title = sessions ? (count ? big + ', ' + count : big) : 'Section B timetable';
+  put('big', t.big); put('detail', t.detail); put('next', t.next);
 }
 /* Day */
 let scale = { from: 480, to: 1080 };
@@ -434,7 +492,7 @@ function movePointer(min, clock) {
   const p = $('pointer');
   if (!p) return;
   p.style.transform = 'translateY(' + ((min - scale.from) * PX_PER_MIN).toFixed(2) + 'px)';
-  if (p.firstChild.textContent !== clock) p.firstChild.textContent = clock;
+  roll(p.firstChild, clock);
   let inside = false;                  // the line stops at a block, so it never strikes through its text
   for (const b of document.querySelectorAll('.block')) {
     const from = +b.dataset.from, to = +b.dataset.to;
@@ -462,7 +520,7 @@ function drawWeek(todayKey, min) {
   head.append(el('span', 'othertime', 'Other times')); grid.append(head);
   for (let i = 0; i < 7; i++) {
     const key = addDays(mon, i), list = sessions.filter(s => s.date === key);
-    if (i === 6 && !list.length) continue;
+    if (i === 6 && !list.length && key !== todayKey) continue;
     const row = el('div', 'row' + (key === todayKey ? ' today' : ''));
     const b = el('button', 'dayname'); b.type = 'button'; b.dataset.day = key;
     b.setAttribute('aria-label', 'Show ' + longDay(key));
@@ -483,9 +541,36 @@ function drawWeek(todayKey, min) {
     if (!list.length) { cells[0].classList.add('none'); cells[0].textContent = 'No classes'; }
     if (!cells[5].childElementCount) cells[5].classList.add('empty');
     row.append(...cells);
+    if (key === todayKey) { const line = el('i', 'nowline'); line.id = 'weekLine'; line.setAttribute('aria-hidden', 'true'); line.append(el('span', 'tab')); row.append(line); }
     if (notes.childElementCount) row.append(notes);
     grid.append(row);
   }
+}
+
+/* The same line in Week: time runs from left to right across today's row. Breaks are only as wide as the gap between two columns. */
+let swept = 1, sweepNo = 0;
+function moveWeekLine(min) {
+  const line = $('weekLine'); if (!line || !line.offsetParent) return;      // another week, or another view
+  roll(line.firstChild, clockText(min).split(' ')[0], false, 900);
+  const row = line.parentNode, box = row.getBoundingClientRect(), cells = row.querySelectorAll('.cell');
+  const cols = [...$('grid').firstElementChild.children].slice(1, 6).map(c => { const b = c.getBoundingClientRect(); return [b.left - box.left, b.right - box.left]; });
+  const way = [[0, cols[0][0] - 5], ...SLOTS.flatMap(([a, b], i) => [[a, cols[i][0]], [b, cols[i][1]]]), [1440, Math.min(box.width - 1, cols[4][1] + 4)]];
+  const i = Math.max(1, way.findIndex(p => p[0] > min)), [t0, x0] = way[i - 1], [t1, x1] = way[i], here = x0 + (x1 - x0) * (min - t0) / (t1 - t0), x = way[0][1] + (here - way[0][1]) * swept;
+  const items = [...cells].slice(0, 5).flatMap(c => [...c.children]).map(e => { const b = e.getBoundingClientRect(); return [e, x - (b.left - box.left), b.width]; }), tall = cells[0].offsetTop + cells[0].offsetHeight, tab = line.firstChild, half = tab.offsetWidth / 2;
+  line.style.transform = 'translateX(' + (x - 1).toFixed(2) + 'px)'; line.style.height = tall + 'px';
+  tab.style.transform = 'translateX(' + (Math.max(half - 14, Math.min(box.width - half + 14, x)) - x - half + 1).toFixed(2) + 'px)';
+  for (const [e, at, wide] of items) { e.classList.toggle('here', at > 0 && at < wide); e.style.setProperty('--at', Math.max(0, Math.min(wide, at)).toFixed(2) + 'px'); }
+}
+function sweep() {                     // when Week opens, the line runs from the morning to now
+  if (CALM.matches) return;
+  const no = ++sweepNo; let spent = 0, last = 0; swept = 0;
+  const step = t => {
+    if (no !== sweepNo) return;
+    spent += last ? Math.min(64, t - last) : 0; last = t; swept = smooth(spent / 1500);
+    moveWeekLine(minutesOf(now()));
+    if (swept < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /* Coming up: everything that is not an ordinary class */
@@ -511,56 +596,96 @@ function drawSoon(todayKey, min) {
   if (!groups.length) ul.append(el('li', 'none', 'No quizzes, presentations or deadlines are in the sheet yet.'));
 }
 
-/* Every second */
+/* Every second. Digits roll. Anything bigger waits for a quiet moment and then the whole page turns at once. */
+let twin = null, rising = false, turning = null, setting = false;       // twin: the clock's copy while a scene is on
+const ready = () => document.body.classList.contains('ready');
+const busy = () => rising || turning || (typeof playing !== 'undefined' && (playing || pouring));
 function tick() {
   const ms = now(), key = dayKey(ms), min = minutesOf(ms), sec = String(new Date(ms).getUTCSeconds()).padStart(2, '0');
-  const [hm, half] = clockText(min).split(' ');
-  put('hm', hm); put('ss', sec); put('half', half);
-  drawNow(ms, key, min);
-  if (!rising) { drawSky(min); moveSun(min); }
-  const state = [key, Math.floor(min), pickedDay, pickedWeek, edition].join('|');
-  if (state !== drawn) {
-    drawArc(key, min);
-    drawShelf(key);
+  const [hm, half] = clockText(min).split(' '), t = nowText(ms, key, min);
+  const marks = sessions ? sessions.filter(s => s.date === key && s.start !== null).map(s => (min >= s.start) + (min >= (s.stop || s.start))).join('') : '';
+  const lookNow = () => [key, marks, min >= span.from && min < span.to, min >= scale.from && min <= scale.to, pickedDay, pickedWeek, edition, !!fun, shapeOf(hm), half, t.big, shapeOf(t.count), t.detail, t.next].join('|');
+  const look = lookNow();
+  if (look !== drawn && drawn && !setting && ready()) { if (!busy() && Date.now() - keyedAt > 1500) change(() => {}); }
+  else if (look !== drawn) {
+    drawNow(t, key); drawArc(key, min); drawShelf(key); put('half', half);
     if (sessions) { drawDay(key, min); drawWeek(key, min); drawSoon(key, min); }
-    if (!rising) moveSun(min);
-    drawn = state;
+    drawn = lookNow();
   }
-  movePointer(min, hm + ':' + sec);
+  const hold = lookNow() !== drawn;
+  roll($('hm'), hm, hold, 900); roll($('ss'), sec, hold); roll($('count'), t.count, hold);
+  if (twin) { roll(twin.firstElementChild, hm, true, 900); roll(twin.lastElementChild.lastElementChild, sec, true); }
+  document.title = sessions ? (t.count ? t.big + ', ' + t.count : t.big) : 'Section B timetable';
+  if (!rising) { drawSky(min); moveSun(min); }
+  movePointer(min, hm + ':' + sec); moveWeekLine(min);
   if (fun && hm === '11:11' && sec === '11') say('Make a wish.');
-  const ago = Math.round((Date.now() - fetchedAt) / 1000);
+  const ago = Math.round((Date.now() - fetchedAt) / 60000);
   put('fresh', !sessions ? '' : stale
     ? problem + ' Showing the copy from ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(fetchedAt) + '.'
-    : 'Live from the Google Sheet, checked ' + (ago < 5 ? 'just now' : ago + ' seconds ago') + '.');
+    : 'Live from the Google Sheet, checked ' + (ago < 1 ? 'just now' : ago === 1 ? 'a minute ago' : ago < 60 ? ago + ' minutes ago' : 'a while ago') + '.');
   put('synced', lastSynced ? 'Emails and CR remarks last added ' + lastSynced + '.' : '');
   $('fresh').classList.toggle('bad', stale);
 }
 
-/* On opening, the sun (or moon) travels to the present and the sky changes with it */
-let rising = false;
+/* The page turns: the old one dissolves into the new one */
+function change(f) {
+  const go = () => { setting = true; try { f(); drawn = ''; tick(); } finally { setting = false; } };
+  if (!ready() || CALM.matches || document.hidden) { go(); return; }
+  if (!document.startViewTransition) { go(); document.querySelector('.layout').animate([{ opacity: .15 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }); return; }
+  const t = turning = document.startViewTransition(go), done = () => { if (turning === t) turning = null; };
+  t.ready.catch(() => {}); t.updateCallbackDone.catch(() => {}); t.finished.then(done, done);
+}
+
+/* While the page turns, the browser gives every tap to the page as a whole. Pass it on to what is really there, in order, once the turn is over. */
+const held = new Map();
+addEventListener('pointerdown', e => { if (turning && e.isPrimary && e.button === 0 && e.target === document.documentElement) held.set(e.pointerId, [e.clientX, e.clientY, turning.finished]); }, true);
+addEventListener('pointercancel', e => held.delete(e.pointerId), true);
+addEventListener('pointerup', e => {
+  const h = held.get(e.pointerId); held.delete(e.pointerId);
+  if (!h || Math.hypot(e.clientX - h[0], e.clientY - h[1]) > 12) return;      // a swipe, not a tap
+  const [x, y, over] = h, on = () => { const it = document.elementFromPoint(x, y); if (it) it.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window })); };
+  over.then(on, on);
+}, true);
+
+/* On opening: everything is set out first, then the page fades in while the sun (or moon) travels to the present */
 function rise() {
   const min = minutesOf(now()), day = min >= span.from && min < span.to;
   const back = Math.min(300, day ? min - span.from : (min - span.to + 1440) % 1440);
   if (CALM.matches || back < 20) return;
   rising = true;
-  const t0 = performance.now();
+  const at = e => (min - back * (1 - e) + 1440) % 1440, long = 2600; let spent = 0, last = 0;
+  skyAt = -1; drawSky(at(0)); moveSun(at(0)); fadeSky(() => { skyAt = -1; drawSky(min); }, long);
   const step = t => {
-    const p = Math.min(1, Math.max(0, (t - t0) / 1600)), e = 1 - Math.pow(1 - p, 3), m = (min - back * (1 - e) + 1440) % 1440;
-    drawSky(m); moveSun(m);
-    if (p < 1) requestAnimationFrame(step); else { rising = false; tick(); }
+    spent += last ? Math.min(64, t - last) : 0; last = t;
+    moveSun(at(smooth(spent / long)));
+    if (spent < long) requestAnimationFrame(step); else rising = false;
   };
   requestAnimationFrame(step);
+}
+async function open() {
+  const fonts = document.fonts ? Promise.all(['500 80px "Bodoni Moda"', 'italic 500 60px "Bodoni Moda"', '400 17px Jost'].map(f => document.fonts.load(f))).catch(() => {}) : 0;
+  await Promise.race([Promise.all([firstData, loadFun(), fonts]), pause(2200)]);
+  tick(); placePill();
+  await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  document.body.classList.add('ready'); rise(); sweep();
 }
 
 /* Controls */
 $('sheetLink').href = SHEET_URL + '/edit?gid=0#gid=0';
-const change = f => { const go = () => { f(); drawn = ''; tick(); }; if (document.startViewTransition && !CALM.matches) document.startViewTransition(go); else go(); };
 const views = document.querySelector('.views');
 function show(v) {
   if (document.body.dataset.view !== v && innerWidth < 1000) scrollTo(0, 0);
+  if (document.body.dataset.view !== v && v === 'week') sweep();
   document.body.dataset.view = v;
-  for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === v));
+  for (const b of views.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.view === v));
+  placePill();
 }
+function placePill() {                 // the light patch glides to the button that is on
+  const b = views.querySelector('[aria-pressed=true]'), p = views.querySelector('.pill');
+  if (!b.offsetWidth) return;
+  p.style.width = b.offsetWidth + 'px'; p.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+}
+addEventListener('resize', placePill);
 views.addEventListener('click', e => { const b = e.target.closest('button'); if (b) change(() => show(b.dataset.view)); });
 const goDay = key => change(() => { pickedDay = key === dayKey(now()) ? null : key; show('day'); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) goDay(b.dataset.day); });
@@ -591,7 +716,8 @@ setInterval(() => { if (!document.hidden) tick(); }, 1000);
 setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); load(); } });
 window.addEventListener('online', load);
-rise();
+lastCopy();
 tick();
+if (sessions) heardBack();
 load();
-loadFun();
+open();

@@ -10,12 +10,10 @@ Live Term III timetable for PGDM-HRM Section B, MDI Gurgaon. It is a plain web p
 - To see how the page looks at another time, add `?at=2027-01-05T10:52` to the address.
 - To use another sheet, change `SHEET_ID` and the two tab numbers at the top of `app.js`.
 
-## Stickers
+## Pictures
 
-The date picks the day's stickers.
-
-- Drawn stickers are in `stickers/`. To add one, put the picture there and add a line to `stickers/list.json`. `lines` are what it says when tapped.
-- `stage.js` is what happens on the clock now and then. Cut-outs of classmates take part in it. They are not in this repository. They belong in a separate one, `sectionb-stickers`, with its own `list.json`. Without it the drawings do everything.
+- `stickers/` holds the drawings on the page, listed in `stickers/list.json`.
+- Pictures of people are not in this repository. They are in a separate one, `sectionb-stickers`. The page works without it.
 - Add a picture of a person only after they have agreed to that exact picture being on a public page.
 - If someone objects, delete the `sectionb-stickers` repository and make it again without their picture. Reverting a commit would hide the picture but leave it in the public history.
 - `DRAWINGS` and `PEOPLE` at the top of `app.js` turn either kind off when set to `''`.

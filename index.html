@@ -18,11 +18,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fonts/bodoni-moda-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/bodoni-moda-latin-opsz-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-view="day">
 <div class="sky" aria-hidden="true"><div class="stars"></div></div>
-<div class="outside" aria-hidden="true"><i class="puff"></i><i class="puff"></i><i class="puff"></i><i class="mist"></i><i class="mist"></i><i class="heat"></i><canvas class="air"></canvas><canvas class="pane"></canvas><i class="bolt"></i></div>
+<div class="outside" aria-hidden="true"><i class="puff"></i><i class="puff"></i><i class="puff"></i><i class="mist"></i><i class="mist"></i><i class="heat"></i><canvas class="air"></canvas><canvas class="pane"></canvas><canvas class="pane low"></canvas><i class="bolt"></i></div>
 
 <header class="bar">
   <h1>Section B</h1>
@@ -100,6 +101,7 @@
 </footer>
 
 <nav class="views" aria-label="View">
+  <i class="pill" aria-hidden="true"></i>
   <button type="button" data-view="day" aria-pressed="true">Day</button>
   <button type="button" data-view="week" aria-pressed="false">Week</button>
   <button type="button" data-view="soon" aria-pressed="false">Coming up</button>
