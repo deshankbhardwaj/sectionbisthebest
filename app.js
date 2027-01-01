@@ -373,11 +373,11 @@ const joined = list => [...new Set(list.map(s => s.name))].join(' and ');
 const elsewhere = s => s.room && s.room !== USUAL_ROOM ? ' in ' + s.room : '';
 const nextAfter = (key, min) => sessions.find(s => !s.off && s.timed && (s.date > key || (s.date === key && s.start > min)));
 const dayOff = key => live(key).filter(s => !s.timed && !s.due);
-const who = s => [NAMES[s.title] || s.name, s.prof && 'with ' + s.prof, s.room && 'in ' + s.room].filter(Boolean).join(' ');
-const whenText = (s, key) => (s.date === key ? '' : s.date === addDays(key, 1) ? 'tomorrow ' : 'on ' + longDay(s.date) + ' ') + 'at ' + clockText(s.start);
+const short = min => clockText(min).replace(/ [AP]M/, '');
+const whenText = (s, key) => (s.date === key ? '' : s.date === addDays(key, 1) ? 'tomorrow ' : 'on ' + shortDay(s.date).replace(',', '') + ' ') + 'at ' + clockText(s.start);
 
 function nowText(ms, key, min) {
-  let tint = 'none', big, count = '', detail = '', next = '';
+  let tint = 'none', big, count = '', detail = '';
   if (!sessions) {
     big = problem ? 'No timetable yet' : 'One moment';
     count = problem || 'Loading the timetable';
@@ -390,84 +390,64 @@ function nowText(ms, key, min) {
       tint = on[0].tint;
       big = joined(on);
       count = lengthText((keyMs(key) + stop * 60000 - ms) / 1000) + ' left';
-      detail = on.map(who).join('. ') + '. Ends at ' + clockText(stop) + '. Session ' + (starts.indexOf(on[0].start) + 1) + ' of ' + starts.length + ' today.';
+      detail = [...new Set(on.map(s => s.room || USUAL_ROOM))].join(' and ') + ', ends ' + short(stop) + '. ' + (coming && coming.date === key ? 'Next: ' + coming.name + ' at ' + short(coming.start) + elsewhere(coming) + '.' : 'Last one today.');
       if (on.some(s => s.status === 'To confirm')) detail += ' Still to be confirmed.';
-      next = coming && coming.date === key ? 'Up next, ' + coming.name + ' at ' + clockText(coming.start) + elsewhere(coming) + '.' : 'Last one for today.';
     } else if (coming && coming.date === key) {
       tint = coming.tint;
       big = today.some(s => s.stop <= min) ? 'A little breather' : min < 300 ? 'Up late?' : min < 720 ? 'Good morning' : 'Good afternoon';
       count = coming.name + ' in ' + away(coming);
-      detail = who(coming) + ', ' + clockText(coming.start) + '.';
+      detail = clockText(coming.start) + ' in ' + (coming.room || USUAL_ROOM) + (coming.prof ? ', ' + coming.prof : '') + '.';
     } else {
       const off = dayOff(key), first = sessions.find(s => s.type === 'Class');
       if (first && key < first.date) {
         big = 'Term III awaits';
         count = away(first) + ' to go';
-        detail = 'It starts ' + (first.date === addDays(key, 1) ? 'tomorrow' : 'on ' + longDay(first.date)) + ' with ' + first.name + ' at ' + clockText(first.start) + ' in ' + (first.room || USUAL_ROOM) + '.';
+        detail = (first.date === addDays(key, 1) ? 'Tomorrow' : longDay(first.date)) + ', ' + clockText(first.start) + '. ' + first.name + ' in ' + (first.room || USUAL_ROOM) + '.';
       } else {
         big = today.length ? 'That\u2019s a wrap' : off.length ? joined(off) : coming ? 'Nothing on today' : 'Term III is over';
-        if (coming) { tint = coming.tint; count = coming.name + ' ' + whenText(coming, key); detail = who(coming) + '.'; }
+        if (coming) { tint = coming.tint; count = coming.name + ' ' + whenText(coming, key); detail = 'In ' + (coming.room || USUAL_ROOM) + (coming.prof ? ' with ' + coming.prof : '') + '.'; }
         else detail = 'Nothing is left in the timetable.';
       }
     }
   }
-  return { tint, big, count, detail, next };
+  return { tint, big, count, detail };
 }
 function drawNow(t, key) {
   $('now').dataset.tint = t.tint;
-  $('big').classList.toggle('long', t.big.length > 17);
+  $('big').classList.toggle('long', t.big.length > 15);
   put('signDate', fmt(key, { weekday: 'long' }) + ', ' + fmt(key, { day: 'numeric', month: 'long' }));
-  put('big', t.big); put('detail', t.detail); put('next', t.next);
+  put('big', t.big); put('detail', t.detail);
 }
 /* Day */
-let scale = { from: 480, to: 1080 };
-function drawStrip(day, todayKey) {
-  const strip = $('strip'), mon = mondayOf(day);
-  strip.replaceChildren();
-  for (let i = 0; i < 7; i++) {
-    const key = addDays(mon, i), b = el('button', key === todayKey ? 'today' : ''), dots = el('span', 'dots');
-    b.type = 'button'; b.dataset.day = key;
-    b.setAttribute('aria-pressed', String(key === day));
-    const on = live(key).filter(s => s.timed);
-    b.setAttribute('aria-label', longDay(key) + ', ' + (on.length ? on.map(s => s.name).join(', ') : 'nothing on'));
-    b.append(el('span', '', fmt(key, { weekday: 'short' }).slice(0, 3)), el('b', '', fmt(key, { day: 'numeric' })), dots);
-    for (const s of on.slice(0, 5)) { const d = el('i'); d.dataset.tint = s.tint; dots.append(d); }
-    strip.append(b);
-  }
+const marksOf = (key, min) => sessions.filter(s => s.date === key && s.start !== null).map(s => (min >= s.start) + (min >= (s.stop || s.start))).join('');
+function hoursOf(day, todayKey, min) {  // from the first class to the last. Today also has the hour it is now.
+  const timed = sessions.filter(s => s.date === day && s.timed); if (!timed.length) return null;
+  let from = Math.floor(Math.min(...timed.map(s => s.start)) / 60) * 60, to = Math.ceil(Math.max(...timed.map(s => s.stop)) / 60) * 60;
+  if (day === todayKey && min >= 480 && min < 1080) { from = Math.min(from, Math.floor(min / 60) * 60); to = Math.max(to, Math.floor(min / 60) * 60 + 60); }
+  return [from, to];
 }
-function drawDay(todayKey, min) {
-  const day = pickedDay || todayKey, all = sessions.filter(s => s.date === day), timed = all.filter(s => s.timed);
-  drawStrip(day, todayKey);
-  put('dayTitle', day === todayKey ? 'Today' : longDay(day));
-  $('backToday').hidden = day === todayKey;
-  const banners = $('banners'); banners.replaceChildren();
+function dayPage(day) {
+  const ms = now(), todayKey = dayKey(ms), min = minutesOf(ms), page = el('div'), all = sessions.filter(s => s.date === day), timed = all.filter(s => s.timed), hours = hoursOf(day, todayKey, min);
   for (const s of all.filter(x => !x.timed)) {
     const p = el('p', s.off ? 'banner off' : 'banner');
     p.append(el('b', '', s.name));
     const extra = [s.due && s.start !== null ? 'Due by ' + clockText(s.start) : '', s.off ? s.status : '', s.note].filter(Boolean).join('. ');
     if (extra) p.append(el('span', '', extra + '.'));
-    banners.append(p);
+    page.append(p);
   }
-  const ruler = $('ruler');
-  ruler.replaceChildren();
-  if (!timed.length) {
-    ruler.style.height = 'auto';
+  if (!hours) {
     const box = el('div', 'free'), then = sessions.find(s => s.timed && !s.off && s.date > day);
     box.append(el('p', '', all.length ? 'No classes' : 'Nothing on this day'));
     if (then) { const b = el('button', 'link', 'Go to ' + longDay(then.date)); b.type = 'button'; b.dataset.day = then.date; box.append(b); }
-    ruler.append(box);
-    return;
+    page.append(box);
+    return page;
   }
-  scale.from = Math.min(480, ...timed.map(s => Math.floor(s.start / 60) * 60));
-  scale.to = Math.max(1080, ...timed.map(s => Math.ceil(s.stop / 60) * 60));
-  const y = m => (m - scale.from) * PX_PER_MIN;
-  ruler.style.height = y(scale.to) + 'px';
-  for (let m = scale.from; m <= scale.to; m += 60) {
-    const h = el('div', 'hour', clockText(m).replace(':00', '')); h.style.top = y(m) + 'px'; ruler.append(h);
-  }
-  const lane = el('ol', 'lane'); ruler.append(lane);
+  const [from, to] = hours, y = m => (m - from) * PX_PER_MIN, ruler = el('div', 'ruler'), lane = el('ol', 'lane'); page.append(ruler);
+  ruler.dataset.from = from; ruler.style.height = y(to) + 'px';
+  for (let m = from; m <= to; m += 60) { const h = el('div', 'hour', clockText(m).replace(':00', '')); h.style.top = y(m) + 'px'; ruler.append(h); }
+  ruler.append(lane);
   for (const s of timed) {
-    const mates = timed.filter(o => o.start < s.stop && s.start < o.stop), i = mates.indexOf(s);
+    const mates = timed.filter(o => o.start < s.stop && s.start < o.stop), i = mates.indexOf(s), full = NAMES[s.title];
     const past = day < todayKey || (day === todayKey && s.stop <= min), on = day === todayKey && !s.off && s.start <= min && min < s.stop;
     const b = el('li', 'block' + (s.off ? ' off' : past ? ' past' : '') + (on ? ' on' : ''));
     b.dataset.tint = s.tint;
@@ -476,43 +456,92 @@ function drawDay(todayKey, min) {
     b.dataset.from = s.start; b.dataset.to = s.stop;
     b.style.left = 100 * i / mates.length + '%';
     b.style.width = 'calc(' + 100 / mates.length + '% - ' + (mates.length > 1 ? 4 : 0) + 'px)';
-    const top = el('div', 'top');
+    const top = el('div', 'top'), time = s.end === null ? clockText(s.start) : full ? short(s.start) + ' to ' + short(s.end) : clockText(s.start) + ' to ' + clockText(s.end);
     top.append(el('b', s.name.length > 12 ? 'long' : '', s.name), el('span', 'room', s.room));
-    b.append(top, el('span', '', clockText(s.start) + (s.end !== null ? ' to ' + clockText(s.end) : '')));
-    if (s.prof) b.append(el('span', '', s.prof));
     const tag = [s.status !== 'Scheduled' ? s.status : '', s.note].filter(Boolean).join(': ');
+    b.append(top); if (full && !tag) b.append(el('span', 'full', full));      // a note matters more than the full name
+    b.append(el('span', '', time + (s.prof ? ', ' + s.prof : '')));
     if (tag) b.append(el('span', 'tag', tag));
     lane.append(b);
   }
-  if (day === todayKey && min >= scale.from && min <= scale.to) {
-    const p = el('div', 'pointer'); p.id = 'pointer'; p.append(el('span', 'chip')); ruler.append(p);
+  if (day === todayKey && min >= from && min <= to) { const p = el('div', 'pointer'); p.id = 'pointer'; p.append(el('span', 'chip')); ruler.append(p); }
+  return page;
+}
+
+/* The seven days above it. Their white patch, and the week itself, move exactly as far as the page below has moved. */
+const strips = new Map();                // Monday -> { stamp, el }
+function stripFor(mon, todayKey) {
+  const e = el('div', 'days'); e.append(el('i', 'spot'));
+  for (let i = 0; i < 7; i++) {
+    const key = addDays(mon, i), b = el('button', key === todayKey ? 'today' : ''), dots = el('span', 'dots'), on = live(key).filter(s => s.timed);
+    b.type = 'button'; b.dataset.day = key;
+    b.setAttribute('aria-label', longDay(key) + ', ' + (on.length ? on.map(s => s.name).join(', ') : 'nothing on'));
+    b.append(el('span', '', fmt(key, { weekday: 'short' }).slice(0, 3)), el('b', '', fmt(key, { day: 'numeric' })), dots);
+    for (const s of on.slice(0, 5)) { const d = el('i'); d.dataset.tint = s.tint; dots.append(d); }
+    e.append(b);
   }
+  return e;
+}
+function placeStrip(pos, keyAt) {
+  const a = Math.floor(pos), b = Math.ceil(pos), ka = keyAt(a) || keyAt(b), kb = keyAt(b) || ka, f = keyAt(a) && keyAt(b) ? pos - a : 0, todayKey = dayKey(now()), box = $('strip'), need = new Set([mondayOf(ka), mondayOf(kb)]), phone = innerWidth < 1000, near = f < .5 ? ka : kb;
+  for (const [m, s] of strips) if (!need.has(m)) { s.el.remove(); strips.delete(m); }
+  for (const m of need) {
+    const stamp = edition + todayKey, old = strips.get(m);
+    if (!old || old.stamp !== stamp) { const e = stripFor(m, todayKey); if (old) old.el.replaceWith(e); else box.append(e); strips.set(m, { stamp, el: e }); }
+    const e = strips.get(m).el, W = box.clientWidth, one = (e.clientWidth + 4) / 7, side = k => Math.sign(keyMs(m) - keyMs(mondayOf(k))), mix = g => g(ka) + (g(kb) - g(ka)) * f, x = mix(side);
+    const spot = mix(k => -side(k) * W + Math.round((keyMs(k) - keyMs(mondayOf(k))) / DAY) * one);      // counted across both weeks, so there is only ever one patch
+    e.style.transform = x ? 'translateX(' + (x * (phone ? W : 64)).toFixed(2) + 'px)' : ''; e.style.opacity = phone || !x ? '' : Math.max(0, 1 - 1.5 * Math.abs(x)).toFixed(3); e.firstChild.style.transform = 'translateX(' + spot.toFixed(2) + 'px)';
+    for (const d of e.querySelectorAll('button')) { const on = String(d.dataset.day === near); if (d.getAttribute('aria-pressed') !== on) d.setAttribute('aria-pressed', on); }
+  }
+}
+
+/* How far back and forward there is anything to see */
+function bounds() {
+  const first = sessions.find(s => s.type === 'Class') || sessions[0], here = mondayOf(dayKey(now())), one = mondayOf(first.date), last = mondayOf(sessions[sessions.length - 1].date);
+  return [here < one ? here : one, here > last ? here : last];
+}
+const beside = days => (key, n) => { const k = addDays(key, n * days), [lo, hi] = bounds(); return mondayOf(k) >= lo && mondayOf(k) <= hi ? k : null; };
+const days = pager($('days'), { make: dayPage, next: beside(1), placed: placeStrip, stamp: key => { const t = dayKey(now()), m = minutesOf(now()); return [edition, t, key === t ? marksOf(key, m) + hoursOf(key, t, m) : ''].join('|'); } });
+const weeks = pager($('weeks'), { make: weekPage, next: beside(7), placed: () => {}, stamp: mon => { const t = dayKey(now()); return [edition, t, mondayOf(t) === mon ? marksOf(t, minutesOf(now())) : ''].join('|'); } });
+
+function melt(e, text) {                 // one text fades into another in the same place
+  if (e.textContent === text) return;
+  if (!ready() || setting || CALM.matches || !e.offsetParent) { e.textContent = text; return; }
+  const old = e.cloneNode(true), how = { duration: 300, easing: 'ease-in-out', fill: 'both' }; old.removeAttribute('id'); old.setAttribute('aria-hidden', 'true'); old.classList.add('going'); old.style.left = e.offsetLeft + 'px'; old.style.top = e.offsetTop + 'px';
+  e.after(old); e.textContent = text; old.animate([{ opacity: 1 }, { opacity: 0 }], how).onfinish = () => old.remove(); e.animate([{ opacity: 0 }, { opacity: 1 }], { ...how, fill: 'none' });
+}
+function drawDay(todayKey) {
+  const day = pickedDay || todayKey, next = beside(1);
+  melt($('dayTitle'), day === todayKey ? 'Today' : day === addDays(todayKey, 1) ? 'Tomorrow' : shortDay(day).replace(',', ''));
+  $('backToday').classList.toggle('on', day !== todayKey); $('prevDay').disabled = !next(day, -1); $('nextDay').disabled = !next(day, 1);
+  days.show(day);
 }
 function movePointer(min, clock) {
   const p = $('pointer');
   if (!p) return;
-  p.style.transform = 'translateY(' + ((min - scale.from) * PX_PER_MIN).toFixed(2) + 'px)';
+  const from = +p.parentNode.dataset.from;
+  p.style.transform = 'translateY(' + ((min - from) * PX_PER_MIN).toFixed(2) + 'px)';
   roll(p.firstChild, clock);
   let inside = false;                  // the line stops at a block, so it never strikes through its text
-  for (const b of document.querySelectorAll('.block')) {
-    const from = +b.dataset.from, to = +b.dataset.to;
-    if (min >= from && min < to) inside = true;
-    if (b.classList.contains('on')) b.style.setProperty('--done', ((min - from) * PX_PER_MIN).toFixed(1) + 'px');
+  for (const b of p.parentNode.querySelectorAll('.block')) {
+    const start = +b.dataset.from, stop = +b.dataset.to;
+    if (min >= start && min < stop) inside = true;
+    if (b.classList.contains('on')) b.style.setProperty('--done', ((min - start) * PX_PER_MIN).toFixed(1) + 'px');
   }
   p.classList.toggle('short', inside);
 }
 
 /* Week */
-function drawWeek(todayKey, min) {
-  const mon = pickedWeek || mondayOf(todayKey), first = sessions.find(s => s.type === 'Class');
-  const week1 = mondayOf(first ? first.date : sessions[0].date), last = mondayOf(sessions[sessions.length - 1].date);
-  const nth = key => Math.round((keyMs(key) - keyMs(week1)) / (7 * DAY)) + 1, n = nth(mon), weeks = nth(last);
-  put('weekTitle', n >= 1 && n <= weeks ? 'Week ' + n : n < 1 ? 'Before term' : 'After term');
-  put('weekRange', fmt(mon, { day: 'numeric', month: 'long' }) + ' to ' + fmt(addDays(mon, 6), { day: 'numeric', month: 'long' }));
-  $('prevWeek').disabled = n <= Math.min(1, nth(mondayOf(todayKey)));
-  $('nextWeek').disabled = n >= weeks;
-  $('thisWeek').disabled = mon === mondayOf(todayKey);
-  const grid = $('grid'); grid.replaceChildren();
+function drawWeek(todayKey) {
+  const mon = pickedWeek || mondayOf(todayKey), first = sessions.find(s => s.type === 'Class'), next = beside(7), end = addDays(mon, 6);
+  const nth = key => Math.round((keyMs(key) - keyMs(mondayOf(first ? first.date : sessions[0].date))) / (7 * DAY)) + 1, n = nth(mon), count = nth(mondayOf(sessions[sessions.length - 1].date));
+  melt($('weekTitle'), n >= 1 && n <= count ? 'Week ' + n : n < 1 ? 'Before term' : 'After term');
+  melt($('weekRange'), fmt(mon, mon.slice(0, 7) === end.slice(0, 7) ? { day: 'numeric' } : { day: 'numeric', month: 'short' }) + ' to ' + fmt(end, { day: 'numeric', month: 'short' }));
+  $('prevWeek').disabled = !next(mon, -1); $('nextWeek').disabled = !next(mon, 1); $('thisWeek').classList.toggle('on', mon !== mondayOf(todayKey));
+  weeks.show(mon);
+}
+function weekPage(mon) {
+  const ms = now(), todayKey = dayKey(ms), min = minutesOf(ms), grid = el('div', 'grid');
   const head = el('div', 'row slots'); head.append(el('span'));
   for (const [a, b] of SLOTS) {
     const h = el('span'); h.append(el('b', '', clockText(a).replace(/ [AP]M/, '')), el('i', '', ' to ' + clockText(b))); head.append(h);
@@ -545,6 +574,7 @@ function drawWeek(todayKey, min) {
     if (notes.childElementCount) row.append(notes);
     grid.append(row);
   }
+  return grid;
 }
 
 /* The same line in Week: time runs from left to right across today's row. Breaks are only as wide as the gap between two columns. */
@@ -553,7 +583,7 @@ function moveWeekLine(min) {
   const line = $('weekLine'); if (!line || !line.offsetParent) return;      // another week, or another view
   roll(line.firstChild, clockText(min).split(' ')[0], false, 900);
   const row = line.parentNode, box = row.getBoundingClientRect(), cells = row.querySelectorAll('.cell');
-  const cols = [...$('grid').firstElementChild.children].slice(1, 6).map(c => { const b = c.getBoundingClientRect(); return [b.left - box.left, b.right - box.left]; });
+  const cols = [...row.parentNode.firstElementChild.children].slice(1, 6).map(c => { const b = c.getBoundingClientRect(); return [b.left - box.left, b.right - box.left]; });
   const way = [[0, cols[0][0] - 5], ...SLOTS.flatMap(([a, b], i) => [[a, cols[i][0]], [b, cols[i][1]]]), [1440, Math.min(box.width - 1, cols[4][1] + 4)]];
   const i = Math.max(1, way.findIndex(p => p[0] > min)), [t0, x0] = way[i - 1], [t1, x1] = way[i], here = x0 + (x1 - x0) * (min - t0) / (t1 - t0), x = way[0][1] + (here - way[0][1]) * swept;
   const items = [...cells].slice(0, 5).flatMap(c => [...c.children]).map(e => { const b = e.getBoundingClientRect(); return [e, x - (b.left - box.left), b.width]; }), tall = cells[0].offsetTop + cells[0].offsetHeight, tab = line.firstChild, half = tab.offsetWidth / 2;
@@ -599,17 +629,17 @@ function drawSoon(todayKey, min) {
 /* Every second. Digits roll. Anything bigger waits for a quiet moment and then the whole page turns at once. */
 let twin = null, rising = false, turning = null, setting = false;       // twin: the clock's copy while a scene is on
 const ready = () => document.body.classList.contains('ready');
-const busy = () => rising || turning || (typeof playing !== 'undefined' && (playing || pouring));
+const busy = () => rising || turning || days.moving || weeks.moving || (typeof playing !== 'undefined' && (playing || pouring));
 function tick() {
   const ms = now(), key = dayKey(ms), min = minutesOf(ms), sec = String(new Date(ms).getUTCSeconds()).padStart(2, '0');
   const [hm, half] = clockText(min).split(' '), t = nowText(ms, key, min);
-  const marks = sessions ? sessions.filter(s => s.date === key && s.start !== null).map(s => (min >= s.start) + (min >= (s.stop || s.start))).join('') : '';
-  const lookNow = () => [key, marks, min >= span.from && min < span.to, min >= scale.from && min <= scale.to, pickedDay, pickedWeek, edition, !!fun, shapeOf(hm), half, t.big, shapeOf(t.count), t.detail, t.next].join('|');
+  const marks = sessions ? marksOf(key, min) + hoursOf(key, key, min) : '';
+  const lookNow = () => [key, marks, min >= span.from && min < span.to, edition, !!fun, shapeOf(hm), half, t.big, shapeOf(t.count), t.detail].join('|');
   const look = lookNow();
   if (look !== drawn && drawn && !setting && ready()) { if (!busy() && Date.now() - keyedAt > 1500) change(() => {}); }
   else if (look !== drawn) {
     drawNow(t, key); drawArc(key, min); drawShelf(key); put('half', half);
-    if (sessions) { drawDay(key, min); drawWeek(key, min); drawSoon(key, min); }
+    if (sessions) { drawDay(key); drawWeek(key); drawSoon(key, min); }
     drawn = lookNow();
   }
   const hold = lookNow() !== drawn;
@@ -685,27 +715,50 @@ function placePill() {                 // the light patch glides to the button t
   if (!b.offsetWidth) return;
   p.style.width = b.offsetWidth + 'px'; p.style.transform = 'translateX(' + b.offsetLeft + 'px)';
 }
-addEventListener('resize', placePill);
+addEventListener('resize', () => { placePill(); if (sessions && !days.moving) drawDay(dayKey(now())); });
 views.addEventListener('click', e => { const b = e.target.closest('button'); if (b) change(() => show(b.dataset.view)); });
-const goDay = key => change(() => { pickedDay = key === dayKey(now()) ? null : key; show('day'); });
+/* Moving about. In the view you are in the pages slide. From Week to a day the whole page turns. */
+const goDay = key => {
+  const pick = () => { pickedDay = key === dayKey(now()) ? null : key; };
+  if (!$('days').clientWidth) { change(() => { pick(); show('day'); }); return; }
+  days.go(key); pick(); drawDay(dayKey(now()));
+};
+const goWeek = mon => { weeks.go(mon); pickedWeek = mon === mondayOf(dayKey(now())) ? null : mon; drawWeek(dayKey(now())); };
+const dayNow = () => pickedDay || dayKey(now()), weekNow = () => pickedWeek || mondayOf(dayKey(now()));
+const by = (go, here, next) => () => { const k = next(here()); if (k && !turning) go(k); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) goDay(b.dataset.day); });
 $('backToday').addEventListener('click', () => goDay(dayKey(now())));
-$('thisWeek').addEventListener('click', () => change(() => { pickedWeek = null; }));
-const step = n => () => change(() => { pickedWeek = addDays(pickedWeek || mondayOf(dayKey(now())), 7 * n); });
-$('prevWeek').addEventListener('click', step(-1));
-$('nextWeek').addEventListener('click', step(1));
+$('prevDay').addEventListener('click', by(goDay, dayNow, k => beside(1)(k, -1)));
+$('nextDay').addEventListener('click', by(goDay, dayNow, k => beside(1)(k, 1)));
+$('thisWeek').addEventListener('click', () => goWeek(mondayOf(dayKey(now()))));
+$('prevWeek').addEventListener('click', by(goWeek, weekNow, k => beside(7)(k, -1)));
+$('nextWeek').addEventListener('click', by(goWeek, weekNow, k => beside(7)(k, 1)));
 
-/* Swipe: a day at a time in Day, a week at a time in Week */
-let touch = null;
-$('main').addEventListener('touchstart', e => { touch = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });
-$('main').addEventListener('touchend', e => {
-  if (!touch || !sessions) return;
-  const dx = e.changedTouches[0].clientX - touch[0], dy = e.changedTouches[0].clientY - touch[1], quick = Date.now() - touch[2] < 600, by = dx < 0 ? 1 : -1;
-  touch = null;
-  if (!quick || Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * .6) return;
-  if (document.body.dataset.view === 'day') goDay(addDays(pickedDay || dayKey(now()), by));
-  else if (document.body.dataset.view === 'week') { const b = $(by > 0 ? 'nextWeek' : 'prevWeek'); if (!b.disabled) b.click(); }
-}, { passive: true });
+/* Pulling sideways: a day at a time in Day, a week at a time in Week. Up and down stays the browser's, and so does its own "back" from the left edge. */
+const layout = document.querySelector('.layout');
+let pull = null, pulled = 0;
+layout.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || e.pointerType !== 'touch') return;
+  const view = document.body.dataset.view, P = view === 'day' ? days : view === 'week' ? weeks : null;
+  pull = P && sessions && !turning && innerWidth < 1000 && e.clientX > 18 && !e.target.closest('.stickers') ? { id: e.pointerId, x: e.clientX, y: e.clientY, P, go: view === 'day' ? goDay : goWeek, on: false } : null;
+});
+layout.addEventListener('pointermove', e => {
+  if (!pull || e.pointerId !== pull.id) return;
+  const dx = e.clientX - pull.x, dy = e.clientY - pull.y;
+  if (!pull.on) {
+    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    if (!pull.P.grab()) { pull = null; return; }
+    pull.on = true; pull.x = e.clientX; try { layout.setPointerCapture(e.pointerId); } catch (x) { /* the finger is already gone */ } return;
+  }
+  pull.P.drag(dx);
+});
+const letGo = cancel => e => {
+  if (!pull || e.pointerId !== pull.id) return;
+  const { P, go, on } = pull; pull = null; if (!on) return;
+  pulled = performance.now(); const key = P.drop(cancel); if (key) go(key);
+};
+layout.addEventListener('pointerup', letGo(false)); layout.addEventListener('pointercancel', letGo(true));
+layout.addEventListener('click', e => { if (performance.now() - pulled < 60) { e.stopPropagation(); e.preventDefault(); } }, true);      // a pull is not a tap
 
 if (previewAt !== null) {
   const p = $('preview'), a = el('a', '', 'Go to the live time'); a.href = location.pathname;

@@ -56,35 +56,35 @@
     <p class="big" id="big">One moment</p>
     <p class="count" id="count"></p>
     <p class="detail" id="detail"></p>
-    <p class="next" id="next"></p>
-    <div class="shelf" id="shelf" hidden>
-      <div class="stickers" id="stickers"></div>
-      <p id="said" role="status"></p>
-    </div>
   </section>
 
   <main id="main">
     <section class="day" aria-labelledby="dayTitle">
       <div class="head">
         <h2 id="dayTitle">Today</h2>
-        <button type="button" class="link" id="backToday" hidden>Back to today</button>
+        <div class="step">
+          <button type="button" class="home" id="backToday">Today</button>
+          <button type="button" id="prevDay" aria-label="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+          <button type="button" id="nextDay" aria-label="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+        </div>
       </div>
       <div class="strip" id="strip"></div>
-      <div id="banners"></div>
-      <div class="ruler" id="ruler"></div>
+      <div class="pager" id="days"></div>
     </section>
 
     <section class="week" aria-labelledby="weekTitle">
       <div class="head">
-        <h2 id="weekTitle">This week</h2>
+        <div>
+          <h2 id="weekTitle">This week</h2>
+          <p class="range" id="weekRange"></p>
+        </div>
         <div class="step">
-          <button type="button" id="prevWeek">Previous</button>
-          <button type="button" id="thisWeek">This week</button>
-          <button type="button" id="nextWeek">Next</button>
+          <button type="button" class="home" id="thisWeek">Today</button>
+          <button type="button" id="prevWeek" aria-label="Previous week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+          <button type="button" id="nextWeek" aria-label="Next week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
         </div>
       </div>
-      <p class="range" id="weekRange"></p>
-      <div class="grid" id="grid"></div>
+      <div class="pager" id="weeks"></div>
     </section>
 
     <section class="soon" aria-labelledby="soonTitle">
@@ -92,6 +92,11 @@
       <ul id="soon"></ul>
     </section>
   </main>
+
+  <div class="shelf" id="shelf" hidden>
+    <div class="stickers" id="stickers"></div>
+    <p id="said" role="status"></p>
+  </div>
 </div>
 
 <footer>
@@ -107,6 +112,7 @@
   <button type="button" data-view="soon" aria-pressed="false">Coming up</button>
 </nav>
 <noscript>This page needs JavaScript. You can open the Google Sheet instead.</noscript>
+<script src="pages.js"></script>
 <script src="app.js"></script>
 <script src="weather.js"></script>
 <script src="stage.js"></script>
