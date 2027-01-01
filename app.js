@@ -10,7 +10,7 @@ const DRAWINGS = 'stickers/';          // '' turns the drawn stickers off
 const PEOPLE = '/sectionb-stickers/';  // cut-outs of people live in their own repository; '' turns them off
 const USUAL_ROOM = 'L-6';
 const SLOTS = [[510, 600], [615, 705], [720, 810], [855, 945], [960, 1050]];
-const PX_PER_MIN = 1.2;
+let PX_PER_MIN = 1.2;                  // on wide screens the day is as tall as the screen allows, see fit()
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const NAMES = {
   'L&D': 'Learning and Development', 'SM-I': 'Strategic Management I', 'RM': 'Research Methods',
@@ -314,7 +314,7 @@ function drawShelf(key) {
     let n = Math.floor(r() * lines.length);
     b.addEventListener('click', () => {
       const hour = Math.floor(minutesOf(now()) / 60);
-      say(hour < 4 && n % 2 ? 'It is ' + clockText(minutesOf(now())) + '. Sleep.' : lines[n % lines.length]); n++;
+      say(hour < 4 && n % 2 ? 'It is ' + clockText(minutesOf(now())) + '. Sleep.' : lines[n % lines.length], b); n++;
       touchedAll(b); tapped([...row.children].indexOf(b) + 1);
       if (!CALM.matches) b.firstChild.animate(Array.from({ length: 55 }, (_, i) => { const t = i / 54, e = Math.sin(Math.PI * Math.min(1, t * 1.02)) * Math.exp(-2.2 * t); return { rotate: (-30 * e * Math.sin(t * 15)).toFixed(2) + 'deg', scale: (1 + .22 * e).toFixed(4) }; }), { duration: 900, composite: 'add' });      // quick taps add up instead of starting over
     });
@@ -324,7 +324,7 @@ function drawShelf(key) {
   if (next) add(next, ['Not yet.', 'Shh.', 'You saw nothing.'], 'sticker secret', 'A shadow');
   $('shelf').hidden = !today.length;
 }
-/* Positions count from the left, 1 to 4 */
+/* Positions count from the left, or from the top where they stand in a column, 1 to 4 */
 const CODES = { 2142: () => summon(), 2112332442: () => pour() };
 let keyed = '', keyedAt = 0;
 function tapped(n) {
@@ -334,8 +334,8 @@ function tapped(n) {
   for (const code in CODES) if (keyed.endsWith(code)) { keyed = ''; CODES[code](); return; }
 }
 let hush = 0, turn = 0;
-function say(words) {                  // one line fades out before the next fades in
-  const line = $('said'), show = () => { put('said', words); line.classList.add('on'); };
+function say(words, from) {            // one line fades out before the next fades in
+  const line = $('said'), show = () => { put('said', words); line.style.setProperty('--at', (from ? from.offsetTop : 0) + 'px'); line.classList.add('on'); };
   clearTimeout(hush); clearTimeout(turn);
   if (line.classList.contains('on') && line.textContent !== words) { line.classList.remove('on'); turn = setTimeout(show, 280); } else show();
   hush = setTimeout(() => line.classList.remove('on'), 4600);
@@ -377,7 +377,7 @@ const short = min => clockText(min).replace(/ [AP]M/, '');
 const whenText = (s, key) => (s.date === key ? '' : s.date === addDays(key, 1) ? 'tomorrow ' : 'on ' + shortDay(s.date).replace(',', '') + ' ') + 'at ' + clockText(s.start);
 
 function nowText(ms, key, min) {
-  let tint = 'none', big, count = '', detail = '';
+  let tint = 'none', big, count = '', detail = '', until = '';
   if (!sessions) {
     big = problem ? 'No timetable yet' : 'One moment';
     count = problem || 'Loading the timetable';
@@ -389,45 +389,41 @@ function nowText(ms, key, min) {
       const stop = Math.min(...on.map(s => s.stop)), starts = [...new Set(today.map(s => s.start))];
       tint = on[0].tint;
       big = joined(on);
-      count = lengthText((keyMs(key) + stop * 60000 - ms) / 1000) + ' left';
-      detail = [...new Set(on.map(s => s.room || USUAL_ROOM))].join(' and ') + ', ends ' + short(stop) + '. ' + (coming && coming.date === key ? 'Next: ' + coming.name + ' at ' + short(coming.start) + elsewhere(coming) + '.' : 'Last one today.');
-      if (on.some(s => s.status === 'To confirm')) detail += ' Still to be confirmed.';
+      count = until = lengthText((keyMs(key) + stop * 60000 - ms) / 1000) + ' left';
     } else if (coming && coming.date === key) {
       tint = coming.tint;
       big = today.some(s => s.stop <= min) ? 'A little breather' : min < 300 ? 'Up late?' : min < 720 ? 'Good morning' : 'Good afternoon';
-      count = coming.name + ' in ' + away(coming);
-      detail = clockText(coming.start) + ' in ' + (coming.room || USUAL_ROOM) + (coming.prof ? ', ' + coming.prof : '') + '.';
+      until = 'In ' + away(coming); count = coming.name + ' in ' + away(coming);
     } else {
       const off = dayOff(key), first = sessions.find(s => s.type === 'Class');
       if (first && key < first.date) {
         big = 'Term III awaits';
         count = away(first) + ' to go';
-        detail = (first.date === addDays(key, 1) ? 'Tomorrow' : longDay(first.date)) + ', ' + clockText(first.start) + '. ' + first.name + ' in ' + (first.room || USUAL_ROOM) + '.';
       } else {
         big = today.length ? 'That\u2019s a wrap' : off.length ? joined(off) : coming ? 'Nothing on today' : 'Term III is over';
-        if (coming) { tint = coming.tint; count = coming.name + ' ' + whenText(coming, key); detail = 'In ' + (coming.room || USUAL_ROOM) + (coming.prof ? ' with ' + coming.prof : '') + '.'; }
-        else detail = 'Nothing is left in the timetable.';
+        if (coming) { tint = coming.tint; count = coming.name + ' ' + whenText(coming, key); }
       }
     }
   }
-  return { tint, big, count, detail };
+  return { tint, big, count, detail, until };
 }
 function drawNow(t, key) {
-  $('now').dataset.tint = t.tint;
-  $('big').classList.toggle('long', t.big.length > 15);
+  $('words').dataset.tint = t.tint; document.body.classList.toggle('loaded', !!sessions);
+  $('big').classList.toggle('long', t.big.length > 8);
   put('signDate', fmt(key, { weekday: 'long' }) + ', ' + fmt(key, { day: 'numeric', month: 'long' }));
   put('big', t.big); put('detail', t.detail);
 }
 /* Day */
 const marksOf = (key, min) => sessions.filter(s => s.date === key && s.start !== null).map(s => (min >= s.start) + (min >= (s.stop || s.start))).join('');
-function hoursOf(day, todayKey, min) {  // from the first class to the last. Today also has the hour it is now.
-  const timed = sessions.filter(s => s.date === day && s.timed); if (!timed.length) return null;
-  let from = Math.floor(Math.min(...timed.map(s => s.start)) / 60) * 60, to = Math.ceil(Math.max(...timed.map(s => s.stop)) / 60) * 60;
-  if (day === todayKey && min >= 480 && min < 1080) { from = Math.min(from, Math.floor(min / 60) * 60); to = Math.max(to, Math.floor(min / 60) * 60 + 60); }
-  return [from, to];
+function fit() {
+  const room = innerHeight - 56 - ($('days').getBoundingClientRect().top + scrollY);
+  PX_PER_MIN = innerWidth < 1280 ? 1.2 : Math.round(Math.max(.98, Math.min(1.35, room / 480)) * 100) / 100;
+}
+function hoursOf(timed) {               // 8 AM to 4 PM on every day, so a class is always in the same place. It only grows for something outside those hours.
+  return timed.length ? [Math.min(480, ...timed.map(s => Math.floor(s.start / 60) * 60)), Math.max(960, ...timed.map(s => Math.ceil(s.stop / 60) * 60))] : null;
 }
 function dayPage(day) {
-  const ms = now(), todayKey = dayKey(ms), min = minutesOf(ms), page = el('div'), all = sessions.filter(s => s.date === day), timed = all.filter(s => s.timed), hours = hoursOf(day, todayKey, min);
+  const ms = now(), todayKey = dayKey(ms), min = minutesOf(ms), page = el('div'), all = sessions.filter(s => s.date === day), timed = all.filter(s => s.timed), hours = hoursOf(timed);
   for (const s of all.filter(x => !x.timed)) {
     const p = el('p', s.off ? 'banner off' : 'banner');
     p.append(el('b', '', s.name));
@@ -442,9 +438,10 @@ function dayPage(day) {
     page.append(box);
     return page;
   }
+  const due = day === todayKey ? timed.find(s => !s.off && s.start <= min && min < s.stop) || timed.filter(s => !s.off && s.start > min).sort((a, b) => a.start - b.start)[0] : null;      // the class that is on, or the next one
   const [from, to] = hours, y = m => (m - from) * PX_PER_MIN, ruler = el('div', 'ruler'), lane = el('ol', 'lane'); page.append(ruler);
-  ruler.dataset.from = from; ruler.style.height = y(to) + 'px';
-  for (let m = from; m <= to; m += 60) { const h = el('div', 'hour', clockText(m).replace(':00', '')); h.style.top = y(m) + 'px'; ruler.append(h); }
+  ruler.dataset.from = from; ruler.dataset.to = to; ruler.style.height = y(to) + 'px';
+  for (let m = from; m <= to; m += 60) { const h = el('div', 'hour'); h.append(el('span', '', clockText(m).replace(':00', ''))); h.style.top = y(m) + 'px'; ruler.append(h); }
   ruler.append(lane);
   for (const s of timed) {
     const mates = timed.filter(o => o.start < s.stop && s.start < o.stop), i = mates.indexOf(s), full = NAMES[s.title];
@@ -462,6 +459,7 @@ function dayPage(day) {
     b.append(top); if (full && !tag) b.append(el('span', 'full', full));      // a note matters more than the full name
     b.append(el('span', '', time + (s.prof ? ', ' + s.prof : '')));
     if (tag) b.append(el('span', 'tag', tag));
+    if (s === due) { const u = el('span', 'until'); u.id = 'until'; b.append(u); }
     lane.append(b);
   }
   if (day === todayKey && min >= from && min <= to) { const p = el('div', 'pointer'); p.id = 'pointer'; p.append(el('span', 'chip')); ruler.append(p); }
@@ -501,7 +499,7 @@ function bounds() {
   return [here < one ? here : one, here > last ? here : last];
 }
 const beside = days => (key, n) => { const k = addDays(key, n * days), [lo, hi] = bounds(); return mondayOf(k) >= lo && mondayOf(k) <= hi ? k : null; };
-const days = pager($('days'), { make: dayPage, next: beside(1), placed: placeStrip, stamp: key => { const t = dayKey(now()), m = minutesOf(now()); return [edition, t, key === t ? marksOf(key, m) + hoursOf(key, t, m) : ''].join('|'); } });
+const days = pager($('days'), { make: dayPage, next: beside(1), placed: placeStrip, stamp: key => { const t = dayKey(now()), m = minutesOf(now()); return [edition, PX_PER_MIN, t, key === t ? marksOf(key, m) + (m >= 480 && m <= 960) : ''].join('|'); } });
 const weeks = pager($('weeks'), { make: weekPage, next: beside(7), placed: () => {}, stamp: mon => { const t = dayKey(now()); return [edition, t, mondayOf(t) === mon ? marksOf(t, minutesOf(now())) : ''].join('|'); } });
 
 function melt(e, text) {                 // one text fades into another in the same place
@@ -513,6 +511,7 @@ function melt(e, text) {                 // one text fades into another in the s
 function drawDay(todayKey) {
   const day = pickedDay || todayKey, next = beside(1);
   melt($('dayTitle'), day === todayKey ? 'Today' : day === addDays(todayKey, 1) ? 'Tomorrow' : shortDay(day).replace(',', ''));
+  fit();
   $('backToday').classList.toggle('on', day !== todayKey); $('prevDay').disabled = !next(day, -1); $('nextDay').disabled = !next(day, 1);
   days.show(day);
 }
@@ -520,6 +519,7 @@ function movePointer(min, clock) {
   const p = $('pointer');
   if (!p) return;
   const from = +p.parentNode.dataset.from;
+  if (min > +p.parentNode.dataset.to) { p.remove(); return; }
   p.style.transform = 'translateY(' + ((min - from) * PX_PER_MIN).toFixed(2) + 'px)';
   roll(p.firstChild, clock);
   let inside = false;                  // the line stops at a block, so it never strikes through its text
@@ -529,6 +529,7 @@ function movePointer(min, clock) {
     if (b.classList.contains('on')) b.style.setProperty('--done', ((min - start) * PX_PER_MIN).toFixed(1) + 'px');
   }
   p.classList.toggle('short', inside);
+  for (const h of p.parentNode.querySelectorAll('.hour')) { const d = parseFloat(h.style.top) + 13 - (min - from) * PX_PER_MIN; h.classList.toggle('under', d > -22 && d < 22); }      // the tag never covers half a label
 }
 
 /* Week */
@@ -633,7 +634,7 @@ const busy = () => rising || turning || days.moving || weeks.moving || (typeof p
 function tick() {
   const ms = now(), key = dayKey(ms), min = minutesOf(ms), sec = String(new Date(ms).getUTCSeconds()).padStart(2, '0');
   const [hm, half] = clockText(min).split(' '), t = nowText(ms, key, min);
-  const marks = sessions ? marksOf(key, min) + hoursOf(key, key, min) : '';
+  const marks = sessions ? marksOf(key, min) + (min >= 480 && min <= 960) : '';
   const lookNow = () => [key, marks, min >= span.from && min < span.to, edition, !!fun, shapeOf(hm), half, t.big, shapeOf(t.count), t.detail].join('|');
   const look = lookNow();
   if (look !== drawn && drawn && !setting && ready()) { if (!busy() && Date.now() - keyedAt > 1500) change(() => {}); }
@@ -643,7 +644,7 @@ function tick() {
     drawn = lookNow();
   }
   const hold = lookNow() !== drawn;
-  roll($('hm'), hm, hold, 900); roll($('ss'), sec, hold); roll($('count'), t.count, hold);
+  roll($('hm'), hm, hold, 900); roll($('ss'), sec, hold); roll($('count'), t.count, hold); if ($('until')) roll($('until'), t.until, hold);
   if (twin) { roll(twin.firstElementChild, hm, true, 900); roll(twin.lastElementChild.lastElementChild, sec, true); }
   document.title = sessions ? (t.count ? t.big + ', ' + t.count : t.big) : 'Section B timetable';
   if (!rising) { drawSky(min); moveSun(min); }

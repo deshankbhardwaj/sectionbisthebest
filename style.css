@@ -97,8 +97,12 @@ button{cursor:pointer}
 #signDate{color:var(--text)}
 .side{display:flex;flex-direction:column;gap:.35em;margin:0 0 .32em .5em;font:400 max(15px,4.8cqi)/1 var(--plain);text-align:left;color:var(--soft);font-variant-numeric:tabular-nums}
 
-.now{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px}
-.now>:is(.dial,.detail){flex:0 0 100%;min-width:0}
+.layout{display:flex;flex-direction:column}
+.beside{display:contents}
+.words{order:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px}
+main{order:2}
+.shelf{order:3}
+.detail{flex:0 0 100%;min-width:0}
 .big{margin-top:4px;font:italic 500 clamp(40px,12.4vw,54px)/1 var(--display);letter-spacing:-.012em;text-wrap:balance;overflow-wrap:anywhere}
 .big.long{font-size:clamp(34px,9.6vw,44px)}
 .count{font-size:23px;font-weight:500;line-height:1.2;color:var(--t);font-variant-numeric:tabular-nums}
@@ -198,6 +202,8 @@ h2{font:500 32px/1.1 var(--display)}
 /* Day ruler: height is time */
 .ruler{position:relative;margin:2px 0 26px}
 .hour{position:absolute;left:0;right:0;border-top:1px solid rgba(255,255,255,.11);color:var(--soft);font-size:15px;line-height:1;padding-top:6px}
+.hour span{transition:opacity .4s}
+.hour.under span{opacity:0}
 .lane{position:absolute;inset:0 0 0 82px}
 .block{position:absolute;z-index:1;display:flex;flex-direction:column;padding:10px 15px 11px;border-radius:14px;background:var(--t);color:var(--ink);font-size:16px;line-height:1.27;overflow-wrap:anywhere}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -205,6 +211,7 @@ h2{font:500 32px/1.1 var(--display)}
 .top b.long{font-size:20px;line-height:1.12}
 .room{flex:none;max-width:48%;font-weight:500;text-align:right}
 .tag{font-weight:600}
+.until{margin-top:auto;font-weight:600;font-variant-numeric:tabular-nums}
 .full{font-size:15px;font-weight:500;line-height:1.3;text-wrap:balance}
 .block.past{background:color-mix(in srgb,var(--t) 15%,var(--deep));color:var(--soft)}
 .block.off{background:var(--deep);color:var(--soft);border:1.5px dashed rgba(255,255,255,.42)}
@@ -275,31 +282,26 @@ footer .bad{color:var(--sun)}
 .pill{position:absolute;left:0;top:5px;bottom:5px;border-radius:99px;background:var(--text)}
 .ready .pill{transition:transform .5s cubic-bezier(.35,.1,.2,1),width .5s cubic-bezier(.35,.1,.2,1)}
 
-/* On phones, Week and Coming up keep only one line of Now */
+/* On phones the timetable speaks for itself. The words only show while there is no timetable. */
 @media (max-width:999px){
-  body:not([data-view=day]) :is(.dial,.detail,.shelf){display:none}
-  body:not([data-view=day]) .now{gap:0 9px;padding-top:4px}
-  body:not([data-view=day]) .big{margin:0;font-size:22px}
-  body:not([data-view=day]) .count{font-size:17px}
-  body:not([data-view=day]) main{margin-top:12px}
+  .loaded .words{display:none}
+  .block{padding-inline:13px}
+  body:not([data-view=day]) :is(.dial,.shelf){display:none}
+  body:not([data-view=day]) main{margin-top:6px}
 }
 @media (min-width:1000px){
-  body{max-width:1240px;padding:0 36px 40px}
-  .views{display:none}
+  body{max-width:1640px;padding:0 36px 40px}
+  .views,.until{display:none}
   .bar{padding:22px 0 14px}
-  main{margin:0}
-  .pager,.strip{margin-inline:-46px;padding-inline:46px}
-  .big{margin-top:12px}
-  .layout{display:grid;grid-template-columns:410px minmax(0,1fr);gap:0 64px;align-items:start}
   main{display:contents}
+  .pager,.strip{margin-inline:-34px;padding-inline:34px}
   main>section{display:block!important}
-  .now,.day{grid-column:1}
+  .now{display:block}
+  .layout{display:grid;grid-template-columns:410px minmax(0,1fr);grid-template-rows:repeat(4,auto) 1fr;gap:0 64px;align-items:start}
+  .now,.words,.shelf,.day{grid-column:1}
   .week,.soon{grid-column:2}
-  .shelf{grid-column:1;grid-row:2}
-  .week{grid-row:1/4}
-  .day{grid-row:3/5;margin-top:30px}
-  .soon{grid-row:4;margin-top:36px}
-  .layout{grid-template-rows:auto auto auto 1fr}
+  .now{grid-row:1}.words{grid-row:2;margin-top:10px}.shelf{grid-row:3}.day{grid-row:4/6;margin-top:30px}
+  .week{grid-row:1/5}.soon{grid-row:5;margin-top:36px}
   .row{grid-template-columns:52px repeat(5,minmax(0,1fr)) minmax(0,1.35fr);gap:6px}
   .slots{font-size:15px}
   .slots b,.slots i,.othertime{display:block}
@@ -309,6 +311,27 @@ footer .bad{color:var(--sun)}
   .notes{display:none}
   .item{padding:7px 9px 8px;text-align:left;flex:0 1 auto;min-height:44px}
 }
+/* Laptops: what is on now and the stickers at the left, the clock with its day in the middle, the weeks at the right.
+   One distance everywhere: the edges of the screen are as far away as the columns are from each other. */
+@media (min-width:1280px){
+  body{--gap:clamp(40px,3.5vw,68px);max-width:2000px;padding:0 var(--gap) 40px}
+  .layout{grid-template-columns:clamp(150px,11vw,196px) clamp(350px,23.6vw,440px) minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:0 var(--gap)}
+  .beside{display:flex;flex-direction:column;grid-column:1;grid-row:1/4;height:calc(100vh - 112px);min-height:520px}
+  .now,.day{grid-column:2}
+  .week,.soon{grid-column:3}
+  .now{grid-row:1}.day{grid-row:2/4;margin-top:18px}
+  .week{grid-row:1/3}.soon{grid-row:3}
+  .words{display:block;margin:0}
+  .big{margin:0;font-size:clamp(48px,3.6vw,60px)}
+  .big.long{font-size:clamp(32px,2.3vw,38px)}
+  .count{margin-top:8px;font-size:clamp(22px,1.55vw,26px)}
+  .shelf{position:relative;flex:1;min-height:0;margin-top:56px}
+  .stickers{flex-direction:column;align-items:flex-start;height:100%;min-height:0;padding:0;border:0}
+  .sticker{width:clamp(104px,8vw,132px);height:auto}
+  .sticker img{--tall:min(calc(var(--size)*1.4),12.4vh);max-height:var(--tall);max-width:min(var(--tall),100%);transform:rotate(var(--tilt))}
+  #said{position:absolute;left:0;right:calc(var(--gap)*-.7);top:var(--at,0);margin:0;min-height:0;transform:translateY(calc(-100% - 8px));font-size:19px;line-height:1.2;text-align:left;pointer-events:none}
+}
+@media (min-width:1000px) and (max-width:1119px),(min-width:1280px) and (max-width:1319px){.slots i{display:none}}
 @media (prefers-reduced-motion:reduce){.puff,.mist,.sun .halo{animation:none!important}.stars,.cloud,.pill{transition:none!important}}
 @media (prefers-reduced-transparency:reduce){.views{background:#110d2a;-webkit-backdrop-filter:none;backdrop-filter:none}}
-@media (max-width:359px){.bar{gap:9px}.temp{font-size:15px}.sheet{padding:9px 10px 10px;font-size:14px}.bar h1{font-size:22px}.step{gap:5px}.step button{width:40px}.step .home{padding:0 10px 1px;font-size:15px}.head{gap:6px}h2{font-size:28px}.week h2{font-size:26px}}
+@media (max-width:359px){.full{display:none}.bar{gap:9px}.temp{font-size:15px}.sheet{padding:9px 10px 10px;font-size:14px}.bar h1{font-size:22px}.step{gap:5px}.step button{width:40px}.step .home{padding:0 10px 1px;font-size:15px}.head{gap:6px}h2{font-size:28px}.week h2{font-size:26px}}

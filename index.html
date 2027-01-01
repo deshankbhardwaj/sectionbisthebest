@@ -33,6 +33,18 @@
 <p class="preview" id="preview" hidden></p>
 
 <div class="layout">
+  <div class="beside">
+    <div class="words" id="words" data-tint="none">
+      <p class="big" id="big">One moment</p>
+      <p class="count" id="count"></p>
+      <p class="detail" id="detail"></p>
+    </div>
+    <div class="shelf" id="shelf" hidden>
+      <div class="stickers" id="stickers"></div>
+      <p id="said" role="status"></p>
+    </div>
+  </div>
+
   <section class="now" id="now" aria-label="Right now">
     <div class="dial">
       <svg viewBox="0 -14 360 194" aria-hidden="true">
@@ -53,9 +65,6 @@
       <div class="stage" id="front" aria-hidden="true"></div>
       <div class="ends"><span id="endA"></span><span id="signDate"></span><span id="endB"></span></div>
     </div>
-    <p class="big" id="big">One moment</p>
-    <p class="count" id="count"></p>
-    <p class="detail" id="detail"></p>
   </section>
 
   <main id="main">
@@ -92,11 +101,6 @@
       <ul id="soon"></ul>
     </section>
   </main>
-
-  <div class="shelf" id="shelf" hidden>
-    <div class="stickers" id="stickers"></div>
-    <p id="said" role="status"></p>
-  </div>
 </div>
 
 <footer>
